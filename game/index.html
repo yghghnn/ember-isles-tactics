@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ember Isles Tactics — a turn-based tactics game</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #141a16; color: #eef3ea; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 10px; background: radial-gradient(1200px 600px at 50% -10%, #2b3a2c 0%, #141a16 60%); }
+  #topbar { width: 1060px; max-width: 100%; display: flex; align-items: center; gap: 12px; padding: 6px 4px 8px; }
+  #game-title { font-size: 22px; font-weight: 800; letter-spacing: 0.4px; color: #ffd54f; white-space: nowrap; }
+  #objective { flex: 1; font-size: 13.5px; color: #cfe3c8; }
+  #round-label { font-size: 13.5px; font-weight: 700; color: #ffe082; white-space: nowrap; }
+  .bar-button { background: #2e3d2c; color: #eef3ea; border: 1px solid #57704f; border-radius: 8px; padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .bar-button:hover { background: #3a4f37; }
+  #queue-wrap { width: 1060px; max-width: 100%; background: rgba(20,28,20,0.85); border: 1px solid #3c5238; border-radius: 10px; padding: 7px 10px; margin-bottom: 8px; }
+  #queue-label { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; color: #a5c49b; margin-bottom: 5px; }
+  #queue-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: stretch; }
+  .queue-chip { display: flex; align-items: center; gap: 6px; background: #22301f; border: 1.5px solid #46573f; border-radius: 8px; padding: 4px 8px 4px 5px; font-size: 12px; font-weight: 600; }
+  .queue-chip .glyph { width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; color: #141a16; }
+  .queue-chip.hero { border-color: #4dd0e1; }
+  .queue-chip.enemy { border-color: #8a4a42; }
+  .queue-chip.active { background: #4a3d12; border-color: #ffd54f; box-shadow: 0 0 0 1.5px #ffd54f; }
+  .queue-chip.acted { opacity: 0.42; }
+  .queue-chip.dead { opacity: 0.25; text-decoration: line-through; }
+  #stage { width: 1060px; max-width: 100%; display: flex; gap: 10px; align-items: flex-start; position: relative; }
+  #board-wrap { position: relative; flex: none; }
+  #board { display: block; width: 696px; height: 522px; border: 2px solid #57704f; border-radius: 10px; background: #22301f; cursor: pointer; }
+  #side-panel { flex: 1; min-width: 300px; display: flex; flex-direction: column; gap: 8px; }
+  .panel-card { background: rgba(22,30,22,0.92); border: 1px solid #3c5238; border-radius: 10px; padding: 10px 12px; }
+  .panel-card h3 { margin: 0 0 6px; font-size: 11px; letter-spacing: 1.2px; color: #a5c49b; text-transform: uppercase; }
+  #unit-card-name { font-size: 17px; font-weight: 800; }
+  #unit-card-class { font-size: 12.5px; color: #cfe3c8; margin-bottom: 4px; }
+  .hp-track { height: 10px; background: #0e130e; border-radius: 5px; overflow: hidden; margin: 5px 0 7px; }
+  .hp-fill { height: 100%; background: #7ed957; transition: width 0.25s; }
+  .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; font-size: 12.5px; }
+  .stat-grid b { color: #ffe082; }
+  #terrain-line { font-size: 12px; color: #b9d3ae; margin-top: 6px; }
+  #forecast-card { border-color: #8a6d2f; background: rgba(38,30,14,0.94); }
+  #forecast-title { font-size: 15px; font-weight: 800; color: #ffd54f; margin-bottom: 4px; }
+  .forecast-row { font-size: 13.5px; margin: 2px 0; }
+  .forecast-row b { color: #ffe082; }
+  #forecast-reasons { font-size: 12px; color: #d9c9a3; }
+  .action-row { display: flex; gap: 8px; margin-top: 8px; }
+  .action-button { flex: 1; border-radius: 8px; padding: 8px 10px; font-size: 13.5px; font-weight: 700; cursor: pointer; border: 1px solid #57704f; background: #2e3d2c; color: #eef3ea; }
+  .action-button.primary { background: #b3541e; border-color: #e08a4c; color: #fff7ea; }
+  .action-button:disabled { opacity: 0.4; cursor: default; }
+  #hint-line { font-size: 12.5px; color: #ffe082; min-height: 17px; }
+  #log-list { list-style: none; margin: 0; padding: 0; font-size: 12.5px; line-height: 1.45; max-height: 168px; overflow: hidden; }
+  #log-list li { padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+  #log-list li.good { color: #b9f6ca; }
+  #log-list li.bad { color: #ffab9e; }
+  #log-list li.info { color: #d7e6d0; }
+  .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(10,14,10,0.78); border-radius: 10px; z-index: 5; }
+  .overlay.hidden { display: none; }
+  .overlay-card { background: #1c281b; border: 1.5px solid #57704f; border-radius: 14px; padding: 22px 26px; max-width: 560px; width: 92%; text-align: center; box-shadow: 0 18px 50px rgba(0,0,0,0.5); }
+  .overlay-card h1 { margin: 0 0 6px; font-size: 30px; color: #ffd54f; }
+  .overlay-card h2 { margin: 0 0 8px; font-size: 24px; color: #ffd54f; }
+  .overlay-card p { font-size: 14px; line-height: 1.55; color: #d7e6d0; }
+  .choice-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 10px 0; }
+  .choice-button { background: #2e3d2c; border: 1.5px solid #57704f; color: #eef3ea; border-radius: 9px; padding: 8px 14px; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+  .choice-button.selected { border-color: #ffd54f; background: #4a3d12; }
+  .choice-button:disabled { opacity: 0.38; cursor: default; }
+  .big-button { background: #b3541e; border: 1.5px solid #e08a4c; color: #fff7ea; border-radius: 10px; padding: 11px 30px; font-size: 16px; font-weight: 800; cursor: pointer; margin-top: 8px; }
+  .help-table { text-align: left; font-size: 13px; line-height: 1.6; margin: 8px 0; }
+  .help-table b { color: #ffe082; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #footer-line { width: 1060px; max-width: 100%; font-size: 12px; color: #8fae86; padding: 8px 4px 0; }
+</style>
+</head>
+<body>
+<header id="topbar">
+  <div id="game-title">Ember Isles Tactics</div>
+  <div id="objective">Lead four heroes across three ember isles. Defeat every enemy on each map.</div>
+  <div id="round-label">Round 1</div>
+  <button class="bar-button" id="help-button" type="button">Help (H)</button>
+  <button class="bar-button" id="sound-button" type="button">Sound: On</button>
+  <button class="bar-button" id="restart-button" type="button">Restart Map</button>
+  <button class="bar-button" id="menu-button" type="button">Menu</button>
+</header>
+<section id="queue-wrap" aria-label="Turn order">
+  <div id="queue-label">TURN ORDER — FASTEST ACTS FIRST</div>
+  <div id="queue-bar"></div>
+</section>
+<main id="stage">
+  <div id="board-wrap">
+    <canvas id="board" width="696" height="522" aria-label="Ember Isles Tactics battle board: click a blue tile to move, a red-marked enemy to attack"></canvas>
+    <div class="overlay" id="title-overlay">
+      <div class="overlay-card">
+        <h1>Ember Isles Tactics</h1>
+        <p>Four heroes. Three burning isles. One Pyre Titan. Move on the grid, strike from high ground, hide in the Ashwood, heal with Alba — and never end a turn on an Ember Vent.</p>
+        <div class="choice-row" id="difficulty-row" aria-label="Difficulty"></div>
+        <div class="choice-row" id="map-row" aria-label="Map"></div>
+        <button class="big-button" id="play-button" type="button">Start Battle</button>
+        <p style="font-size:12.5px">Mouse: click tiles and targets · Keyboard: arrows + Enter, E to wait, Esc to cancel</p>
+      </div>
+    </div>
+    <div class="overlay hidden" id="help-overlay">
+      <div class="overlay-card">
+        <h2>How to Play</h2>
+        <div class="help-table">
+          <div><b>Turn order:</b> units act fastest-first. The gold chip is acting now.</div>
+          <div><b>Move:</b> blue tiles are reachable. The dashed line previews your path and its cost.</div>
+          <div><b>Attack:</b> red corners mark foes in range. Hovering one previews hit chance, damage and any counterattack — click again to strike.</div>
+          <div><b>Terrain:</b> Ashwood cover −20% hit · Cinder Hill +15% hit · Waystone cover + heal · Ember Vent burns for 3 · Tide Pools block movement.</div>
+          <div><b>Heroes:</b> Bram the Warden (sword), Sable the Archer (range 2–3), Wren the Pyromancer (splash fire), Alba the Cleric (heals 10).</div>
+          <div><b>Boss:</b> the Pyre Titan telegraphs a magma slam with orange tiles — move out before its next activation.</div>
+          <div><b>Keys:</b> arrows/WASD move the cursor · Enter/Space confirm · E wait · Esc cancel · H help · M mute.</div>
+        </div>
+        <button class="big-button" id="help-close-button" type="button">Back to Battle</button>
+      </div>
+    </div>
+    <div class="overlay hidden" id="end-overlay">
+      <div class="overlay-card">
+        <h2 id="end-title">Victory!</h2>
+        <p id="end-summary"></p>
+        <div class="help-table" id="end-stats"></div>
+        <div class="action-row">
+          <button class="action-button" id="end-retry-button" type="button">Replay Map</button>
+          <button class="action-button primary" id="end-next-button" type="button">Next Map</button>
+          <button class="action-button" id="end-menu-button" type="button">Menu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <aside id="side-panel">
+    <div class="panel-card" id="unit-card">
+      <h3>Unit</h3>
+      <div id="unit-card-name">—</div>
+      <div id="unit-card-class">Hover a unit to inspect it.</div>
+      <div class="hp-track"><div class="hp-fill" id="unit-hp-fill" style="width:100%"></div></div>
+      <div class="stat-grid" id="unit-stats"></div>
+      <div id="terrain-line"></div>
+    </div>
+    <div class="panel-card" id="forecast-card">
+      <h3>Combat Forecast</h3>
+      <div id="forecast-title">No target selected</div>
+      <div id="forecast-body"><div class="forecast-row">Move, then hover an enemy in range to preview the strike.</div></div>
+      <div class="action-row">
+        <button class="action-button primary" id="confirm-button" type="button" disabled>Strike!</button>
+        <button class="action-button" id="wait-button" type="button">Wait (E)</button>
+      </div>
+    </div>
+    <div class="panel-card">
+      <h3>Orders</h3>
+      <div id="hint-line">Choose a map and press Start Battle.</div>
+    </div>
+    <div class="panel-card">
+      <h3>Battle Log</h3>
+      <ul id="log-list"></ul>
+    </div>
+  </aside>
+</main>
+<div id="footer-line">Ember Isles Tactics · an original turn-based tactics game · plays fully offline · defeat every enemy to clear each map</div>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
